@@ -1,11 +1,14 @@
 from typing import Annotated, Optional, TypedDict
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core import messages
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from langgraph.constants import START, END
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import StateGraph
 from langchain_anthropic import ChatAnthropic
 from langchain_deepseek import ChatDeepSeek
+from pydantic_core.core_schema import model_field
+from langsmith import traceable
 
 from app.config import get_settings
 
@@ -35,10 +38,16 @@ class Agent:
         settings = get_settings()
 
         # set primary llm
-        primary_llm = ChatAnthropic(model_name=settings.primary_model, temperature=0)  # type: ignore
+        self.primary_llm = ChatAnthropic(
+            model_name=settings.primary_model,
+            temperature=0,
+            timeout=30,
+            max_retries=0,
+            api_key=settings.anthropic_api_key,
+        )  # type: ignore
 
         # set fallback llm
-        fallback_llm = ChatDeepSeek(model=settings.fallback_model, temperature=0)
+        self.fallback_llm = self.primary_llm
 
         self.max_retires = settings.max_retries
         self.graph = self._build_graph()
@@ -49,34 +58,42 @@ class Agent:
         def process_message(state: AgentState) -> dict:
             """Try to process the message with primary model."""
             try:
+                response = self.primary_llm.invoke(state["messages"])
                 return {
-                    "messages": [
-                        "Hello, I am eCommute agent AI",
-                    ],
+                    "messages": [response],
                     "error": None,
-                    "model_used": "error_handler",
+                    "model_used": "primary",
                 }
             except Exception as e:
-                return {"error": str(e)}
+                return {
+                    "error": str(e),
+                    "retry_count": state["retry_count"] + 1,
+                    "used_model": "",
+                }
 
         def try_fallback(state: AgentState) -> dict:
             """Try to process the message with fallback model."""
+
+            response = self.fallback_llm.invoke(state["messages"])
             try:
                 return {
-                    "messages": [
-                        "Hello, I am eCommute agent AI",
-                    ],
+                    "messages": [response],
                     "error": None,
-                    "model_used": "error_handler",
+                    "model_used": "fallback",
                 }
             except Exception as e:
-                return {"error": str(e)}
+                return {"error": str(e), "model_used": ""}
 
         def handle_error(state: AgentState) -> dict:
             """Return a graceful error message."""
             return {
                 "messages": [
-                    "I am sorry, I faced a trouble when processing your request"
+                    AIMessage(
+                        content=(
+                            "I'm sorry, I'm having trouble processing your request"
+                            "right now? Please try again in moment."
+                        )
+                    )
                 ],
                 "model_used": "error_handler",
             }
@@ -120,7 +137,7 @@ class Agent:
 
         return graph.compile()
 
-    # traceable
+    @traceable(name="ecommute_agent_invoke")
     def invoke(self, message: str) -> dict:
         """Invoke the agent with a user message.
         Returns: {"response": str, "model_used": str, "error": str | None}
@@ -135,7 +152,7 @@ class Agent:
         )
 
         return {
-            "response": result["messages"][-1],
+            "response": result["messages"][-1].content,
             "model_used": result.get("model_used", "unknown"),
             "error": result.get("error"),
         }
