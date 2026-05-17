@@ -5,14 +5,16 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi>=0.136.1",
-    "langchain-anthropic>=1.4.3",
-    "langgraph>=1.2.0",
-    "langsmith>=0.8.4",
-    "pydantic-settings>=2.14.1",
-    "python-dotenv>=1.2.2",
-    "slowapi>=0.1.9",
-    "uvicorn>=0.47.0",
+  "fastapi>=0.136.1",
+  "langchain-anthropic>=1.4.3",
+  "langchain-deepseek>=1.0.1",
+  "langgraph>=1.2.0",
+  "langsmith>=0.8.4",
+  "pydantic>=2.13.4",
+  "pydantic-settings>=2.14.1",
+  "python-dotenv>=1.2.2",
+  "slowapi>=0.1.9",
+  "uvicorn>=0.47.0",
 ]
 
 [dependency-groups]
@@ -20,3 +22,7 @@ dev = [
     "httpx>=0.28.1",
     "pytest>=9.0.3",
 ]
+
+[tool.pyright]
+venvPath="."
+venv = ".venv"

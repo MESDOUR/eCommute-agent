@@ -1,0 +1,17 @@
+
+
+# uv lock
+uv.lock
+
+# cache
+
+__pycache__
+
+# env files
+.env
+.env.dev
+
+
+# Virtual environment
+.venv
+
